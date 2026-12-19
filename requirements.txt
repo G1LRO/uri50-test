@@ -1,0 +1,7 @@
+numpy
+sounddevice
+hidapi
+pyserial
+gpiozero
+adafruit-circuitpython-rgb-display
+Pillow

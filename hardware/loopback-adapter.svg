@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 444" font-family="Helvetica, Arial, sans-serif" font-size="11.5">
+  <rect width="760" height="444" fill="#fff"/>
+  <text x="24" y="34" font-size="15" font-weight="600" fill="#111">URI50 loopback adapter: four resistors and a capacitor</text>
+  <g fill="none" stroke="#333" stroke-width="1.25">
+    <rect x="24" y="80" width="140" height="340" rx="8"/>
+    <path d="M164 110H440V128"/><path d="M440 172V190"/>
+    <path d="M164 190H280"/><path d="M330 190H492A8 8 0 0 1 508 190H540"/>
+    <path d="M540 170V290"/><path d="M540 170H610"/><path d="M540 210H610"/><path d="M540 290H610"/>
+    <path d="M610 130H500V236"/><path d="M500 248V330"/>
+    <path d="M164 330H280"/><path d="M330 330H610"/>
+    <path d="M164 400H610"/>
+    <path d="M420 330V343M420 387V400"/>
+    <rect x="432" y="128" width="16" height="44"/>
+    <rect x="280" y="182" width="50" height="16"/>
+    <rect x="280" y="322" width="50" height="16"/>
+    <rect x="412" y="343" width="16" height="44"/>
+    <rect x="610" y="110" width="126" height="116" rx="8"/>
+    <rect x="610" y="272" width="126" height="144" rx="8"/>
+  </g>
+  <g fill="none" stroke="#333" stroke-width="2">
+    <path d="M486 232Q500 240 514 232"/><line x1="486" y1="248" x2="514" y2="248"/>
+  </g>
+  <g fill="#333">
+    <circle cx="440" cy="190" r="3.5"/><circle cx="540" cy="190" r="3.5"/><circle cx="540" cy="210" r="3.5"/>
+    <circle cx="500" cy="330" r="3.5"/><circle cx="420" cy="330" r="3.5"/><circle cx="420" cy="400" r="3.5"/>
+  </g>
+  <g fill="#111">
+    <text x="36" y="100" font-size="13" font-weight="600">Pi header</text>
+    <text x="152" y="114" text-anchor="end">pin 33 · GPIO13</text>
+    <text x="152" y="194" text-anchor="end">pin 35 · GPIO19</text>
+    <text x="152" y="334" text-anchor="end">pin 37 · GPIO26</text>
+    <text x="152" y="404" text-anchor="end">pin 39 · GND</text>
+    <text x="424" y="154" text-anchor="end">R3 4.7 kΩ</text>
+    <text x="305" y="174" text-anchor="middle">R2 1 kΩ</text>
+    <text x="305" y="314" text-anchor="middle">R1 10 kΩ</text>
+    <text x="404" y="369" text-anchor="end">R4 4.7 kΩ</text>
+    <text x="478" y="246" text-anchor="end">C1 10 µF</text>
+    <text x="520" y="266">+</text>
+    <text x="610" y="102" font-size="13" font-weight="600">3.5 mm lead</text>
+    <text x="620" y="134">Ring · Tx audio</text>
+    <text x="620" y="174">Tip · PTT2</text>
+    <text x="620" y="214">Sleeve · PTT/data</text>
+    <text x="610" y="264" font-size="13" font-weight="600">2.5 mm lead</text>
+    <text x="620" y="294">Ring · Rx data</text>
+    <text x="620" y="334">Tip · Rx audio</text>
+    <text x="620" y="404">Sleeve · ground</text>
+  </g>
+  <text x="548" y="254" fill="#666">PTT / serial</text>
+</svg>

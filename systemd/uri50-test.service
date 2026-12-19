@@ -1,0 +1,13 @@
+[Unit]
+Description=URI50 confidence test (Mini PiTFT panel)
+After=sound.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/uri50-test
+ExecStart=/home/pi/uri50-test/.venv/bin/python /home/pi/uri50-test/uri50_test.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
