@@ -20,6 +20,7 @@ import glob
 import json
 import os
 import subprocess
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -306,8 +307,8 @@ class Rig:
             ("PTT via serial", self.step_ptt_serial),
             ("COS", self.step_cos),
             ("Serial echo", self.step_serial),
-            ("LEDs", self.step_leds),
-            ("USB stream", self.step_stream),    # last: needs no operator
+            ("USB stream", self.step_stream),
+            ("LEDs", self.step_leds),    # last: the only step that needs the operator
         ]
         names = [s[0] for s in steps]
         done = []
@@ -402,11 +403,36 @@ class Rig:
         return dut.serial_echo(9600) and dut.serial_echo(38400)
 
     def step_leds(self, dut, rec, ref):
+        # Serial data can't pass while PTT is keyed (they share a contact), so
+        # alternate the two until the operator answers, however long that takes.
+        stop = threading.Event()
+        errors = []
+
+        def blink():
+            try:
+                while not stop.is_set():
+                    dut.gpio(3, True)
+                    stop.wait(1.0)
+                    dut.gpio(3, False)
+                    for _ in range(4):
+                        if stop.is_set():
+                            break
+                        dut.serial_echo(9600)
+            except Exception as e:      # e.g. the board was unplugged
+                errors.append(e)
+
         self.cos_bias.on()
-        dut.gpio(3, True)
         dut.gpio(1, True)
-        ok = self.ui.ask("Data LEDs flickered?\nStatus, COS, PTT\nand clip lit?")
-        self.safe_state(dut)
+        t = threading.Thread(target=blink, daemon=True)
+        t.start()
+        try:
+            ok = self.ui.ask("Data LEDs and PTT\ntaking turns? Status,\nCOS and clip lit?")
+        finally:
+            stop.set()
+            t.join()
+            self.safe_state(dut)
+        if errors:
+            raise errors[0]
         return ok
 
     def step_stream(self, dut, rec, ref):

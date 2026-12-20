@@ -14,10 +14,12 @@ A go/no-go test of under a minute for the AllScan URI50 USB radio interface. It 
 | 4 | PTT via serial: all four DTR/RTS combinations | Either known pattern: older boards (about v1.01) key whenever RTS is on; newer ones (v1.03 with the new PTT logic) key only with DTR on and RTS off. The type found is recorded |
 | 5 | COS: bias the 2.5 mm tip to about 1.0 V, then 0 V | VOLDN and DCD assert, then clear (VOLUP is ignored) |
 | 6 | Serial echo: 64 bytes at 9600 and 38400 baud through the jacks | Every byte comes back intact |
-| 7 | LEDs: hold PTT and COS, set GPIO1 for the clip LED | Operator confirms data LEDs flickered in step 6, and status, COS, PTT and clip are lit |
-| 8 | USB stream: play 1370 Hz for 5 s while recording | No more than one of the 90 50 ms blocks (1.5% limit) has a break or noise burst (over 5% residual) or a phase jump (over 10°) |
+| 7 | USB stream: play 1370 Hz for 5 s while recording | No more than one of the 90 50 ms blocks (1.5% limit) has a break or noise burst (over 5% residual) or a phase jump (over 10°) |
+| 8 | LEDs: hold COS, set GPIO1 for the clip LED, and alternate PTT with serial data until answered | Operator confirms the data LEDs and PTT take turns, and status, COS and clip are lit |
 
-Step 8 looks for USB audio that breaks up on this Pi. **A pass does not clear a board that distorts on a node:** board 5B7A098885 distorts on a Pi Zero 2 W node but passed this step with 0% disturbed, even when it ran for 30 s. It uses 1370 Hz because a lost 1 ms USB packet is exactly one cycle of 1 kHz, which would hide it. If it fails while the Pi reports under-voltage, the result says "Low Pi voltage: retest", because a weak supply can cause the same breaks. Fix the supply and test again before rejecting the board.
+The LED check comes last because it is the only step that needs the operator: start a test, walk away, and answer it when you come back. The result is saved only once it is answered.
+
+Step 7 looks for USB audio that breaks up on this Pi. **A pass does not clear a board that distorts on a node:** board 5B7A098885 distorts on a Pi Zero 2 W node but passed this step with 0% disturbed, even when it ran for 30 s. It uses 1370 Hz because a lost 1 ms USB packet is exactly one cycle of 1 kHz, which would hide it. If it fails while the Pi reports under-voltage, the result says "Low Pi voltage: retest", because a weak supply can cause the same breaks. Fix the supply and test again before rejecting the board.
 
 ## Hardware
 
@@ -72,7 +74,7 @@ The `pi` user needs access to the CM108 hidraw device and the serial port: add i
 | --- | --- | --- | --- |
 | Ready | "Plug in a URI50", passes and fails this session | Start test | Hold 3 s to shut down |
 | Running | Each step with a tick or cross | | Abort |
-| LED check | "Data LEDs flickered? Status, COS, PTT and clip lit?" | Yes | No |
+| LED check | "Data LEDs and PTT taking turns? Status, COS and clip lit?" | Yes | No |
 | Result | PASS or FAIL, unit number, failing step, THD+N, level, serial PTT type and USB breaks | Next unit | Repeat test |
 
 For bench work over SSH, `uri50_test.py --console` runs the same test with terminal prompts.
