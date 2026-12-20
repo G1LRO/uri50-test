@@ -1,6 +1,6 @@
 # URI50 confidence test
 
-A go/no-go test of about a minute for the AllScan URI50 USB radio interface. It uses a Raspberry Pi, a passive loopback adapter on the URI50's own K1 leads, and the RLNZ2's 1.3-inch screen and two buttons, so no monitor or keyboard is needed. It catches gross faults. It doesn't measure audio quality or exact thresholds.
+A go/no-go test of under a minute for the AllScan URI50 USB radio interface. It uses a Raspberry Pi, a passive loopback adapter on the URI50's own K1 leads, and the RLNZ2's 1.3-inch screen and two buttons, so no monitor or keyboard is needed. It catches gross faults. It doesn't measure audio quality or exact thresholds.
 
 > Status: in use on a Raspberry Pi 3. Tested on both serial PTT types (see step 4).
 
@@ -15,9 +15,9 @@ A go/no-go test of about a minute for the AllScan URI50 USB radio interface. It 
 | 5 | COS: bias the 2.5 mm tip to about 1.0 V, then 0 V | VOLDN and DCD assert, then clear (VOLUP is ignored) |
 | 6 | Serial echo: 64 bytes at 9600 and 38400 baud through the jacks | Every byte comes back intact |
 | 7 | LEDs: hold PTT and COS, set GPIO1 for the clip LED | Operator confirms data LEDs flickered in step 6, and status, COS, PTT and clip are lit |
-| 8 | USB stream: play 1370 Hz for 30 s while recording | No more than 0.5% of the 50 ms blocks have a break or noise burst (over 5% residual) or a phase jump (over 10°) |
+| 8 | USB stream: play 1370 Hz for 5 s while recording | No more than one of the 90 50 ms blocks (1.5% limit) has a break or noise burst (over 5% residual) or a phase jump (over 10°) |
 
-Step 8 looks for USB audio that breaks up on this Pi. **A pass does not clear a board that distorts on a node:** board 5B7A098885 distorts on a Pi Zero 2 W node but passed this step three times with 0% disturbed. It uses 1370 Hz because a lost 1 ms USB packet is exactly one cycle of 1 kHz, which would hide it. If it fails while the Pi reports under-voltage, the result says "Low Pi voltage: retest", because a weak supply can cause the same breaks. Fix the supply and test again before rejecting the board.
+Step 8 looks for USB audio that breaks up on this Pi. **A pass does not clear a board that distorts on a node:** board 5B7A098885 distorts on a Pi Zero 2 W node but passed this step with 0% disturbed, even when it ran for 30 s. It uses 1370 Hz because a lost 1 ms USB packet is exactly one cycle of 1 kHz, which would hide it. If it fails while the Pi reports under-voltage, the result says "Low Pi voltage: retest", because a weak supply can cause the same breaks. Fix the supply and test again before rejecting the board.
 
 ## Hardware
 

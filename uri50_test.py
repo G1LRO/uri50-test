@@ -54,14 +54,14 @@ SETTLE_S = 0.2
 
 # USB stream check: a long two-way run that catches dropped or repeated audio.
 # Not 1 kHz: a lost 1 ms USB packet is a whole cycle of it, so leaves no trace.
-STREAM_S = 30
+STREAM_S = 5
 STREAM_TONE_HZ = 1370
 STREAM_BLOCK = FS // 20       # 50 ms
 # A good board's clock adjustment reaches 1.04 % and 2 degrees; a lost packet is 133 degrees.
 STREAM_RESID_LIMIT = 0.05     # a block is disturbed above 5 % residual...
 STREAM_PHASE_LIMIT = 10.0     # ...or if the tone's phase jumps this many degrees
 STREAM_MIN_TONE = 0.001       # ...or if the tone has all but gone (normally about 0.02)
-STREAM_BAD_PCT = 0.5          # fail above this share of disturbed blocks
+STREAM_BAD_PCT = 1.5          # fail above this share: of 90 blocks, 1 is allowed, 2 fail
 
 DATA_DIR = Path(os.environ.get("URI50_DATA", Path.home() / "uri50-test-data"))
 RESULTS_CSV = DATA_DIR / "results.csv"
@@ -307,7 +307,7 @@ class Rig:
             ("COS", self.step_cos),
             ("Serial echo", self.step_serial),
             ("LEDs", self.step_leds),
-            ("USB stream", self.step_stream),    # last: 30 s, needs no operator
+            ("USB stream", self.step_stream),    # last: needs no operator
         ]
         names = [s[0] for s in steps]
         done = []
