@@ -33,7 +33,7 @@ class Panel:
     def __init__(self, rotation=180):
         self.disp = st7789.ST7789(
             board.SPI(),
-            cs=digitalio.DigitalInOut(board.CE0),
+            cs=None,  # CE0 is driven by the kernel SPI driver
             dc=digitalio.DigitalInOut(board.D25),
             rst=None,
             baudrate=64_000_000,
@@ -123,7 +123,7 @@ class Panel:
         def paint(d):
             d.text((8, 6), "Testing", font=self.mid, fill=WHITE)
             for i, name in enumerate(names):
-                y = 40 + i * 24
+                y = 40 + i * 21
                 if name in results:
                     mark, colour = ("\u2713", GREEN) if results[name] else ("\u2717", RED)
                 elif name == current:
@@ -149,16 +149,20 @@ class Panel:
             d.rectangle((0, 0, self.W, 92), fill=colour)
             d.text((120, 46), "PASS" if passed else "FAIL", font=self.big, fill=WHITE,
                    anchor="mm")
-            d.text((8, 100), f"Unit #{seq}", font=self.mid, fill=WHITE)
+            d.text((8, 94), f"Unit #{seq}", font=self.mid, fill=WHITE)
             lines = []
             if not passed:
                 lines.append(f"Failed: {failed}")
             if "thdn_db" in rec:
                 lines.append(f"THD+N {rec['thdn_db']} dB")
                 lines.append(f"Level {rec['level_db']} dBFS")
+            if "ptt_type" in rec and "error" not in rec:    # only five lines fit
+                lines.append(f"Serial PTT: {rec['ptt_type']}")
+            if "stream_bad_pct" in rec:
+                lines.append(f"USB breaks {rec['stream_bad_pct']} %")
             if "error" in rec:
                 lines.append(rec["error"][:24])
-            d.multiline_text((8, 134), "\n".join(lines), font=self.small, fill=WHITE, spacing=4)
+            d.multiline_text((8, 120), "\n".join(lines), font=self.small, fill=WHITE, spacing=0)
             self._footer(d, "A: next", "B: repeat")
         self._draw(paint)
         return "repeat" if self.wait({"a", "b"}) == "b" else "next"

@@ -11,8 +11,7 @@ Usage:
     uri50_test.py --calibrate  measure a known-good unit and save the
                                reference loopback level
 
-Untested on hardware. Check the USB IDs and the CM108 HID bit positions
-on the first unit.
+Run on hardware on a Raspberry Pi 3.
 """
 
 import argparse
@@ -41,11 +40,28 @@ GPIO_COS_BIAS = 26     # pin 37, via R1 10k (R4 4.7k to ground): ~1.0 V on the 2
 GPIO_PTT_SENSE = 19    # pin 35, via R2 1k: low when the URI50 keys PTT
 GPIO_PULLUP = 13       # pin 33, held high: 3.3 V supply for R3 4.7k pull-up
 
+# Serial PTT by board version: keyed or not at each (DTR, RTS), as measured.
+PTT_TYPES = {
+    "RTS": {(1, 0): False, (1, 1): True, (0, 0): False, (0, 1): True},
+    "DTR only": {(1, 0): True, (1, 1): False, (0, 0): False, (0, 1): False},
+}
+
 FS = 48000
 TONE_HZ = 1000
 THDN_LIMIT_DB = -30.0  # about 3 %: catches gross faults only
 LEVEL_WINDOW_DB = 6.0  # loopback level must be within this of the reference
 SETTLE_S = 0.2
+
+# USB stream check: a long two-way run that catches dropped or repeated audio.
+# Not 1 kHz: a lost 1 ms USB packet is a whole cycle of it, so leaves no trace.
+STREAM_S = 30
+STREAM_TONE_HZ = 1370
+STREAM_BLOCK = FS // 20       # 50 ms
+# A good board's clock adjustment reaches 1.04 % and 2 degrees; a lost packet is 133 degrees.
+STREAM_RESID_LIMIT = 0.05     # a block is disturbed above 5 % residual...
+STREAM_PHASE_LIMIT = 10.0     # ...or if the tone's phase jumps this many degrees
+STREAM_MIN_TONE = 0.001       # ...or if the tone has all but gone (normally about 0.02)
+STREAM_BAD_PCT = 0.5          # fail above this share of disturbed blocks
 
 DATA_DIR = Path(os.environ.get("URI50_DATA", Path.home() / "uri50-test-data"))
 RESULTS_CSV = DATA_DIR / "results.csv"
@@ -68,6 +84,10 @@ def find_alsa_card(timeout=5.0):
 
 
 def find_audio_device(card):
+    # PortAudio lists devices only when it starts, so restart it to see a board
+    # plugged in since then. No stream is open at this point.
+    sd._terminate()
+    sd._initialize()
     for i, d in enumerate(sd.query_devices()):
         if f"(hw:{card}," in d["name"]:
             return i
@@ -127,6 +147,72 @@ def measure_loopback(dev):
         "level_db": round(level_db, 1),
         "thdn_db": round(thdn_db(x), 1),
         "clipped": bool(np.max(np.abs(x)) > 0.99),
+    }
+
+
+class Aborted(Exception):
+    pass
+
+
+def disturbed_blocks(x, hz):
+    """Fit a steady tone to each 50 ms block. Returns (disturbed, total)."""
+    n = STREAM_BLOCK
+    total = len(x) // n
+    y = x[:total * n].reshape(total, n)
+    w = 2 * np.pi * hz * np.arange(n) / FS
+    a = np.column_stack([np.sin(w), np.cos(w), np.ones(n)])
+    k = y @ np.linalg.pinv(a).T
+    resid = np.sqrt(np.mean((y - k @ a.T) ** 2, axis=1))
+    tone = np.hypot(k[:, 0], k[:, 1]) / np.sqrt(2)
+    # Phase of each block, less the advance a steady tone makes per block.
+    phase = np.degrees(np.arctan2(k[:, 1], k[:, 0])) - np.arange(total) * 360 * hz * n / FS
+    step = np.abs((np.diff(phase, prepend=phase[:1]) + 180) % 360 - 180)
+    bad = ((tone < STREAM_MIN_TONE) | (resid > STREAM_RESID_LIMIT * tone)
+           | (step > STREAM_PHASE_LIMIT))
+    return int(bad.sum()), total
+
+
+def low_voltage():
+    """True while the Pi reports under-voltage (False if it has no sensor)."""
+    for name in glob.glob("/sys/class/hwmon/hwmon*/name"):
+        try:
+            if Path(name).read_text().strip() == "rpi_volt":
+                return (Path(name).parent / "in0_lcrit_alarm").read_text().strip() == "1"
+        except OSError:
+            pass
+    return False
+
+
+def measure_stream(dev, abort=lambda: False):
+    """Play and record a steady tone for STREAM_S and look for breaks in it."""
+    t = np.arange(FS * STREAM_S) / FS
+    tone = (0.5 * np.sin(2 * np.pi * STREAM_TONE_HZ * t)).astype(np.float32)
+    low = low_voltage()
+    rec = sd.playrec(tone, FS, channels=1, device=dev, dtype="float32", latency="high")
+    end = time.time() + STREAM_S + 10
+    try:
+        while sd.get_stream().active:
+            if abort():
+                raise Aborted
+            if time.time() > end:
+                raise RuntimeError("USB audio stalled")
+            low = low_voltage() or low
+            time.sleep(0.1)
+        status = sd.get_status()
+    finally:
+        sd.stop()
+    bad, total = disturbed_blocks(rec[FS // 2:, 0].astype(np.float64), STREAM_TONE_HZ)
+    pct = 100 * bad / total
+    if pct > STREAM_BAD_PCT and not low:
+        # The kernel only checks the supply every 2 s, so a dip can show up late.
+        late = time.time() + 2.5
+        while time.time() < late and not low:
+            low = low_voltage()
+            time.sleep(0.1)
+    return {
+        "stream_bad_pct": round(pct, 2),
+        "stream_xrun": bool(status),
+        "low_voltage": low,
     }
 
 
@@ -209,6 +295,7 @@ class Rig:
 
     def run(self, abort=lambda: False):
         """Run all steps. Returns (passed, failed_step, record)."""
+        self.abort = abort
         ref = self.reference_db()
         rec = {}
         dut = None
@@ -220,6 +307,7 @@ class Rig:
             ("COS", self.step_cos),
             ("Serial echo", self.step_serial),
             ("LEDs", self.step_leds),
+            ("USB stream", self.step_stream),    # last: 30 s, needs no operator
         ]
         names = [s[0] for s in steps]
         done = []
@@ -240,6 +328,8 @@ class Rig:
                     return False, name, rec
             self.ui.progress(names, done, None)
             return True, "", rec
+        except Aborted:
+            return False, "Aborted", rec
         except Exception as e:
             rec["error"] = str(e)
             name = names[len(done)] if len(done) < len(names) else "?"
@@ -277,7 +367,8 @@ class Rig:
         return keyed and not self.ptt.is_active
 
     def step_ptt_serial(self, dut, rec, ref):
-        # As shipped, serial PTT keys only with DTR high AND RTS low.
+        # Older boards key whenever RTS is on. Newer ones (first seen: serial
+        # 5D33062321) key only with DTR on and RTS off.
         results = {}
         for dtr, rts in ((1, 0), (1, 1), (0, 0), (0, 1)):
             dut.tty.dtr, dut.tty.rts = bool(dtr), bool(rts)
@@ -285,7 +376,13 @@ class Rig:
             results[(dtr, rts)] = self.ptt.is_active
         dut.tty.dtr = dut.tty.rts = False
         time.sleep(SETTLE_S)
-        return results == {(1, 0): True, (1, 1): False, (0, 0): False, (0, 1): False}
+        for name, expected in PTT_TYPES.items():
+            if results == expected:
+                rec["ptt_type"] = name
+                return not self.ptt.is_active        # and released afterwards
+        keyed = [f"{d}{r}" for (d, r), on in results.items() if on]
+        rec["error"] = "Keyed DTR/RTS " + (",".join(keyed) or "never")
+        return False
 
     def step_cos(self, dut, rec, ref):
         dut.cos_bits()                       # flush old reports
@@ -296,8 +393,10 @@ class Rig:
         time.sleep(SETTLE_S)
         off_bits, off_dcd = dut.cos_bits(), dut.tty.cd
         rec["cos_on_bits"], rec["cos_off_bits"] = on_bits, off_bits
-        return (on_bits is not None and (on_bits & 0x03) == 0x03 and on_dcd
-                and (off_bits is None or (off_bits & 0x03) == 0) and not off_dcd)
+        # COS shows on VOLDN (bit 1) and DCD. VOLUP (bit 0) is ignored: it did
+        # not respond to COS on the unit measured.
+        return (on_bits is not None and bool(on_bits & 0x02) and on_dcd
+                and (off_bits is None or not off_bits & 0x02) and not off_dcd)
 
     def step_serial(self, dut, rec, ref):
         return dut.serial_echo(9600) and dut.serial_echo(38400)
@@ -310,10 +409,22 @@ class Rig:
         self.safe_state(dut)
         return ok
 
+    def step_stream(self, dut, rec, ref):
+        m = measure_stream(dut.audio, self.abort)
+        rec.update(m)
+        if m["stream_bad_pct"] <= STREAM_BAD_PCT:
+            return True
+        if m["low_voltage"]:      # can't tell the board from the Pi's supply
+            raise RuntimeError("Low Pi voltage: retest")
+        return False
+
     def log(self, seq, passed, failed, rec):
-        new = not RESULTS_CSV.exists()
         fields = ["seq", "time", "result", "failed_step", "peak_hz", "level_db",
-                  "thdn_db", "clipped", "error"]
+                  "thdn_db", "clipped", "error", "stream_bad_pct", "stream_xrun",
+                  "low_voltage", "ptt_type"]
+        new = not RESULTS_CSV.exists()
+        if not new:
+            self.update_header(fields)
         with RESULTS_CSV.open("a", newline="") as f:
             w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
             if new:
@@ -321,6 +432,21 @@ class Rig:
             w.writerow({"seq": seq, "time": datetime.now().isoformat(timespec="seconds"),
                         "result": "PASS" if passed else "FAIL",
                         "failed_step": failed, **rec})
+
+    @staticmethod
+    def update_header(fields):
+        """Add any new columns to an older results file, keeping its rows."""
+        with RESULTS_CSV.open(newline="") as f:
+            r = csv.DictReader(f)
+            if r.fieldnames == fields:
+                return
+            rows = list(r)
+        tmp = RESULTS_CSV.with_suffix(".tmp")
+        with tmp.open("w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore", restval="")
+            w.writeheader()
+            w.writerows(rows)
+        tmp.replace(RESULTS_CSV)
 
     def calibrate(self):
         dut = Dut()

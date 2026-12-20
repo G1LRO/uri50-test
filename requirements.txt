@@ -5,3 +5,5 @@ pyserial
 gpiozero
 adafruit-circuitpython-rgb-display
 Pillow
+lgpio
+gpiod>=2.2.2,<3

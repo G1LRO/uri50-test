@@ -1,8 +1,8 @@
 # URI50 confidence test
 
-A 30-second go/no-go test for the AllScan URI50 USB radio interface. It uses a Raspberry Pi, a passive loopback adapter on the URI50's own K1 leads, and the RLNZ2's 1.3-inch screen and two buttons, so no monitor or keyboard is needed. It catches gross faults. It doesn't measure audio quality or exact thresholds.
+A go/no-go test of about a minute for the AllScan URI50 USB radio interface. It uses a Raspberry Pi, a passive loopback adapter on the URI50's own K1 leads, and the RLNZ2's 1.3-inch screen and two buttons, so no monitor or keyboard is needed. It catches gross faults. It doesn't measure audio quality or exact thresholds.
 
-> Status: designed but not yet run on hardware. Check the USB IDs and the CM108 HID bit positions on the first unit (see Open questions).
+> Status: in use on a Raspberry Pi 3. Tested on both serial PTT types (see step 4).
 
 ## What it checks
 
@@ -11,10 +11,13 @@ A 30-second go/no-go test for the AllScan URI50 USB radio interface. It uses a R
 | 1 | Enumerate | CM108B (0d8c:0012) and CH343P (1a86:55d3) appear within 5 s |
 | 2 | Audio loopback: play 1 kHz for 1 s while recording | Peak within 20 Hz of 1 kHz; level within 6 dB of a known-good unit; THD+N better than -30 dB (about 3%); no clipped samples |
 | 3 | PTT via CM108: set GPIO3, then clear it | PTT sense reads low, then high |
-| 4 | PTT via serial: all four DTR/RTS combinations | Keyed only with DTR high and RTS low |
-| 5 | COS: bias the 2.5 mm tip to about 1.0 V, then 0 V | VOLDN, VOLUP and DCD assert, then clear |
+| 4 | PTT via serial: all four DTR/RTS combinations | Either known pattern: older boards (about v1.01) key whenever RTS is on; newer ones (v1.03 with the new PTT logic) key only with DTR on and RTS off. The type found is recorded |
+| 5 | COS: bias the 2.5 mm tip to about 1.0 V, then 0 V | VOLDN and DCD assert, then clear (VOLUP is ignored) |
 | 6 | Serial echo: 64 bytes at 9600 and 38400 baud through the jacks | Every byte comes back intact |
 | 7 | LEDs: hold PTT and COS, set GPIO1 for the clip LED | Operator confirms data LEDs flickered in step 6, and status, COS, PTT and clip are lit |
+| 8 | USB stream: play 1370 Hz for 30 s while recording | No more than 0.5% of the 50 ms blocks have a break or noise burst (over 5% residual) or a phase jump (over 10°) |
+
+Step 8 looks for USB audio that breaks up on this Pi. **A pass does not clear a board that distorts on a node:** board 5B7A098885 distorts on a Pi Zero 2 W node but passed this step three times with 0% disturbed. It uses 1370 Hz because a lost 1 ms USB packet is exactly one cycle of 1 kHz, which would hide it. If it fails while the Pi reports under-voltage, the result says "Low Pi voltage: retest", because a weak supply can cause the same breaks. Fix the supply and test again before rejecting the board.
 
 ## Hardware
 
@@ -70,11 +73,11 @@ The `pi` user needs access to the CM108 hidraw device and the serial port: add i
 | Ready | "Plug in a URI50", passes and fails this session | Start test | Hold 3 s to shut down |
 | Running | Each step with a tick or cross | | Abort |
 | LED check | "Data LEDs flickered? Status, COS, PTT and clip lit?" | Yes | No |
-| Result | PASS or FAIL, unit number, failing step, THD+N and level | Next unit | Repeat test |
+| Result | PASS or FAIL, unit number, failing step, THD+N, level, serial PTT type and USB breaks | Next unit | Repeat test |
 
 For bench work over SSH, `uri50_test.py --console` runs the same test with terminal prompts.
 
-Each run gets the next sequence number, shown on the result screen to write on the unit. Results go to `~/uri50-test-data/results.csv` with the time and measurements.
+Each run gets the next sequence number, shown on the result screen to write on the unit. Results go to `~/uri50-test-data/results.csv` with the time and measurements. The `ptt_type` column shows the serial PTT type: `RTS` (older boards, about v1.01) or `DTR only` (v1.03 with the new PTT logic).
 
 ## Open questions
 
