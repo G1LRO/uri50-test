@@ -11,7 +11,7 @@ A go/no-go test of under a minute for the AllScan URI50 USB radio interface. It 
 | 1 | Enumerate | CM108B (0d8c:0012) and CH343P (1a86:55d3) appear within 5 s |
 | 2 | Audio loopback: play 1 kHz for 1 s while recording | Peak within 20 Hz of 1 kHz; level within 6 dB of a known-good unit; THD+N better than -30 dB (about 3%); no clipped samples |
 | 3 | PTT via CM108: set GPIO3, then clear it | PTT sense reads low, then high |
-| 4 | PTT via serial: all four DTR/RTS combinations | Either known pattern: older boards (about v1.01) key whenever RTS is on; newer ones (v1.03 with the new PTT logic) key only with DTR on and RTS off. The type found is recorded |
+| 4 | PTT via serial: all four DTR/RTS combinations | Either known pattern: older boards (v1.01) key whenever RTS is on; newer ones (v1.03 with the new PTT logic) key only with DTR on and RTS off. The type found is recorded |
 | 5 | COS: bias the 2.5 mm tip to about 1.0 V, then 0 V | VOLDN and DCD assert, then clear (VOLUP is ignored) |
 | 6 | Serial echo: 64 bytes at 9600 and 38400 baud through the jacks | Every byte comes back intact |
 | 7 | USB stream: play 1370 Hz for 5 s while recording | No more than one of the 90 50 ms blocks (1.5% limit) has a break or noise burst (over 5% residual) or a phase jump (over 10°) |
@@ -79,7 +79,7 @@ The `pi` user needs access to the CM108 hidraw device and the serial port: add i
 
 For bench work over SSH, `uri50_test.py --console` runs the same test with terminal prompts.
 
-Each run gets the next sequence number, shown on the result screen to write on the unit. Results go to `~/uri50-test-data/results.csv` with the time and measurements. The `ptt_type` column shows the serial PTT type: `RTS` (older boards, about v1.01) or `DTR only` (v1.03 with the new PTT logic).
+Each run gets the next sequence number, shown on the result screen to write on the unit. Results go to `~/uri50-test-data/results.csv` with the time and measurements. The `ptt_type` column shows the serial PTT type: `RTS` (older boards, v1.01) or `DTR only` (v1.03 with the new PTT logic).
 
 ## Open questions
 
